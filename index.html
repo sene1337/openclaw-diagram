@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<title>openclaw/openclaw Diagram</title>
+<style>
+  :root {
+    --bg: #0d0a19;
+    --panel: #1a1530;
+    --panel-border: #2d1d4e;
+    --card-bg: #1f1a33;
+    --text: #e8edf5;
+    --text-muted: #9ca3af;
+    --accent: #a78bfa;
+    --accent-hover: #c4b5fd;
+    --diagram-bg: #1f2631;
+    --diagram-border: #3b4656;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* Top card */
+  .top-card {
+    width: 100%;
+    max-width: 800px;
+    margin: 24px 16px 0;
+    padding: 20px 24px;
+    background: var(--panel);
+    border: 3px solid var(--panel-border);
+    border-radius: 12px;
+    box-shadow: 4px 4px 0 rgba(0,0,0,0.3);
+  }
+  .repo-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .repo-header a {
+    color: var(--accent);
+    text-decoration: none;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+  }
+  .repo-header a:hover { color: var(--accent-hover); }
+  .repo-header .slash { color: var(--text-muted); font-weight: 400; }
+  .badge {
+    background: var(--card-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .controls-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  .ctrl-btn {
+    background: var(--card-bg);
+    border: 2px solid var(--panel-border);
+    color: var(--text);
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: all 0.15s;
+  }
+  .ctrl-btn:hover { background: var(--panel-border); }
+  .ctrl-btn:active { transform: translateY(1px); }
+  .ctrl-btn.active {
+    background: var(--accent);
+    color: var(--bg);
+    border-color: var(--accent);
+  }
+  .spacer { flex: 1; }
+  .gen-info {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  /* Diagram container */
+  .diagram-wrap {
+    width: calc(100% - 32px);
+    max-width: 1400px;
+    margin: 20px 16px 32px;
+    flex: 1;
+    min-height: 0;
+  }
+  .diagram-box {
+    width: 100%;
+    height: calc(100vh - 180px);
+    min-height: 400px;
+    background: var(--diagram-bg);
+    border: 2px solid var(--diagram-border);
+    border-radius: 12px;
+    overflow: hidden;
+    position: relative;
+  }
+  .diagram-box svg {
+    max-width: none !important;
+    width: 100% !important;
+    height: 100% !important;
+  }
+  /* svg-pan-zoom control icons styling */
+  .diagram-box .svg-pan-zoom-control {
+    cursor: pointer;
+  }
+
+  /* Hide invisible grouping subgraphs */
+  [id*="SURFACES"] > rect,
+  [id*="EXTERNAL"] > rect,
+  [id*="SURFACES"] > .label,
+  [id*="EXTERNAL"] > .label {
+    fill: transparent !important;
+    stroke: transparent !important;
+  }
+
+  /* Mermaid node hover */
+  .node { cursor: pointer; transition: filter 0.15s; }
+  .node:hover { filter: brightness(1.2); }
+
+  /* GitHub link click handler labels */
+  .nodeLabel { font-size: 13px !important; }
+
+  /* Loading state */
+  .loading-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 16px;
+    color: var(--text-muted);
+  }
+  .spinner {
+    width: 32px; height: 32px;
+    border: 3px solid var(--diagram-border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Tooltip for node paths */
+  #node-tooltip {
+    position: fixed;
+    background: rgba(13,10,25,0.95);
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12px;
+    color: var(--accent);
+    pointer-events: none;
+    z-index: 1000;
+    display: none;
+    font-family: 'SF Mono', Menlo, monospace;
+    max-width: 400px;
+    word-break: break-all;
+  }
+
+  @media (max-width: 600px) {
+    .top-card { margin-top: 12px; padding: 14px 16px; }
+    .repo-header a { font-size: 16px; }
+    .diagram-box { height: calc(100vh - 160px); min-height: 300px; }
+    .controls-row { gap: 6px; }
+    .ctrl-btn { padding: 5px 10px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="top-card">
+  <div class="repo-header">
+    <a href="https://github.com/openclaw" target="_blank">openclaw</a>
+    <span class="slash">/</span>
+    <a href="https://github.com/openclaw/openclaw" target="_blank">openclaw</a>
+    <span class="badge">Generated locally</span>
+  </div>
+  <div class="controls-row">
+    <button class="ctrl-btn" onclick="handleFit()">⊡ Fit</button>
+    <button class="ctrl-btn" onclick="handleZoomIn()">+</button>
+    <button class="ctrl-btn" onclick="handleZoomOut()">−</button>
+    <button class="ctrl-btn" id="zoom-toggle" onclick="toggleZoom()">🔒 Pan/Zoom</button>
+    <span class="spacer"></span>
+    <span class="gen-info">Nodes link to GitHub source</span>
+  </div>
+</div>
+
+<div class="diagram-wrap">
+  <div class="diagram-box" id="diagram-box">
+    <div class="loading-state" id="loading">
+      <div class="spinner"></div>
+      <span>Rendering diagram...</span>
+    </div>
+    <div id="mermaid-target" style="width:100%;height:100%;"></div>
+  </div>
+</div>
+
+<div id="node-tooltip"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.2/dist/svg-pan-zoom.min.js"></script>
+<script>
+const GITHUB_BASE = 'https://github.com/openclaw/openclaw/tree/main/';
+
+const CHART = `flowchart TD
+    U["👤 User"]:::external
+
+    subgraph SURFACES [" "]
+        direction LR
+        CH["💬 Messaging Channels<br/><small>WhatsApp · Telegram · Slack · Discord · Signal · IRC</small>"]:::surface
+        CLI["⌨️ CLI<br/><small>openclaw · daemon</small>"]:::surface
+        WEB["🌐 Web UI / Control Dashboard"]:::surface
+        APPS["📱 Companion Apps<br/><small>iOS · macOS · Android</small>"]:::surface
+    end
+
+    U --> CH
+    U --> CLI
+    U --> WEB
+    U --> APPS
+
+    subgraph OP["OpenClaw Platform"]
+        direction TB
+
+        subgraph GW["Gateway Control Plane"]
+            direction TB
+            GWCORE["Gateway Server<br/><small>HTTP + WebSocket</small>"]:::control
+            GWP["Protocol / Frames / RPC"]:::control
+            GWS["Session Routing / Identity"]:::control
+            GWA["🔒 Auth / Policy / Allowlists"]:::security
+            GWM["Server Methods<br/><small>cron · sessions · nodes · tools · models · secrets</small>"]:::control
+        end
+
+        subgraph AR["Agent Runtime"]
+            direction TB
+            ACORE["Agent Loop"]:::runtime
+            ACTX["Context Engine / Compaction"]:::runtime
+            AMEM["Memory Search / Usage"]:::runtime
+            AMODEL["Model Selection / Failover"]:::runtime
+            ASUB["Subagents / Streaming"]:::runtime
+        end
+
+        subgraph TP["Tool Layer"]
+            direction LR
+            TCORE["Tool Framework"]:::tools
+            TBROWSER["Browser"]:::tools
+            TCANVAS["Canvas"]:::tools
+            TNODES["Nodes"]:::tools
+            TTTS["TTS / Voice"]:::tools
+            TWEB["Web Search / Fetch"]:::tools
+            TMISC["Exec · Cron · Message · PDF · Media"]:::tools
+        end
+
+        subgraph CHL_IN["Channel Inbound"]
+            CIN["Inbound Adapters"]:::plugin
+        end
+
+        subgraph CHL_OUT["Channel Outbound"]
+            direction TB
+            COUT["Outbound Delivery"]:::plugin
+            CPROC["Normalize / Mentions / Threads"]:::plugin
+        end
+
+        subgraph NODE["Device Nodes"]
+            direction TB
+            NCORE["Node Host / Protocol"]:::node
+            NCAP["Capabilities<br/><small>camera · screen · location · notify · voice · run</small>"]:::node
+            NDISC["Discovery / Pairing"]:::node
+        end
+
+        subgraph ST["Local Storage"]
+            direction TB
+            SCONF[("Config / Identity / Secrets")]:::storage
+            SSES[("Sessions / Transcripts")]:::storage
+            SMEM[("Memory / Vectors")]:::storage
+        end
+
+        EXTLLM["🧠 Model Providers<br/><small>OpenAI · Anthropic · Google · Ollama · OpenRouter</small>"]:::external
+        EXTTOOLS["🔌 External Services<br/><small>Search · Browser · STT/TTS · OAuth · Webhooks</small>"]:::external
+    end
+
+    CH --> CIN
+    CLI --> GWCORE
+    WEB --> GWCORE
+    APPS --> NDISC
+
+    CIN --> GWCORE
+    NDISC --> GWCORE
+
+    GWCORE --> GWP
+    GWP --> GWS
+    GWS --> GWA
+    GWA --> GWM
+    GWM --> ACORE
+
+    ACORE --> ACTX
+    ACTX --> AMEM
+    ACORE --> ASUB
+    ASUB --> AMODEL
+
+    ASUB --> TCORE
+    TCORE --> TBROWSER
+    TCORE --> TCANVAS
+    TCORE --> TNODES
+    TCORE --> TTTS
+    TCORE --> TWEB
+    TCORE --> TMISC
+
+    ACORE --> COUT
+    COUT --> CPROC
+    CPROC --> CH
+
+    NCORE --> NCAP
+    NCORE --> GWCORE
+
+    GWCORE --> SCONF
+    GWCORE --> SSES
+    ACORE --> SMEM
+    ACTX --> SSES
+    AMEM --> SMEM
+
+    AMODEL --> EXTLLM
+    TBROWSER --> EXTTOOLS
+    TWEB --> EXTTOOLS
+    TTTS --> EXTTOOLS
+
+    click GWCORE href "${GITHUB_BASE}src/gateway/" _blank
+    click GWP href "${GITHUB_BASE}src/gateway/protocol/" _blank
+    click GWS href "${GITHUB_BASE}src/gateway/server-session-key.ts" _blank
+    click GWA href "${GITHUB_BASE}src/gateway/auth.ts" _blank
+    click GWM href "${GITHUB_BASE}src/gateway/server-methods/" _blank
+    click ACORE href "${GITHUB_BASE}src/agents/" _blank
+    click ACTX href "${GITHUB_BASE}src/agents/context.ts" _blank
+    click AMEM href "${GITHUB_BASE}src/agents/memory-search.ts" _blank
+    click AMODEL href "${GITHUB_BASE}src/agents/model-selection.ts" _blank
+    click TCORE href "${GITHUB_BASE}src/agents/tools/" _blank
+    click TBROWSER href "${GITHUB_BASE}src/agents/tools/browser-tool.ts" _blank
+    click TCANVAS href "${GITHUB_BASE}src/canvas-host/" _blank
+    click TNODES href "${GITHUB_BASE}src/agents/tools/nodes-tool.ts" _blank
+    click TTTS href "${GITHUB_BASE}src/agents/tools/tts-tool.ts" _blank
+    click TWEB href "${GITHUB_BASE}src/web-search/" _blank
+    click CIN href "${GITHUB_BASE}src/channels/" _blank
+    click COUT href "${GITHUB_BASE}src/infra/outbound/" _blank
+    click CPROC href "${GITHUB_BASE}src/channels/plugins/" _blank
+    click NCORE href "${GITHUB_BASE}src/node-host/" _blank
+    click NDISC href "${GITHUB_BASE}src/infra/bonjour-discovery.ts" _blank
+    click NCAP href "${GITHUB_BASE}src/node-host/" _blank
+    click SCONF href "${GITHUB_BASE}src/config/" _blank
+    click SSES href "${GITHUB_BASE}src/config/sessions/" _blank
+    click SMEM href "${GITHUB_BASE}src/memory/" _blank
+    click CLI href "${GITHUB_BASE}src/cli/" _blank
+    click WEB href "${GITHUB_BASE}ui/src/" _blank
+    click APPS href "${GITHUB_BASE}apps/" _blank
+    click EXTLLM href "${GITHUB_BASE}extensions/" _blank
+`;
+
+// Node ID -> source path for tooltip
+const NODE_PATHS = {
+  GWCORE: 'src/gateway/',
+  GWP: 'src/gateway/protocol/',
+  GWS: 'src/gateway/server-session-key.ts',
+  GWA: 'src/gateway/auth.ts',
+  GWM: 'src/gateway/server-methods/',
+  ACORE: 'src/agents/',
+  ACTX: 'src/agents/context.ts',
+  AMEM: 'src/agents/memory-search.ts',
+  AMODEL: 'src/agents/model-selection.ts',
+  ASUB: 'src/agents/',
+  TCORE: 'src/agents/tools/',
+  TBROWSER: 'src/agents/tools/browser-tool.ts',
+  TCANVAS: 'src/canvas-host/',
+  TNODES: 'src/agents/tools/nodes-tool.ts',
+  TTTS: 'src/agents/tools/tts-tool.ts',
+  TWEB: 'src/web-search/',
+  TMISC: 'src/agents/tools/',
+  CIN: 'src/channels/',
+  COUT: 'src/infra/outbound/',
+  CPROC: 'src/channels/plugins/',
+  NCORE: 'src/node-host/',
+  NCAP: 'src/node-host/',
+  NDISC: 'src/infra/bonjour-discovery.ts',
+  SCONF: 'src/config/',
+  SSES: 'src/config/sessions/',
+  SMEM: 'src/memory/',
+  CLI: 'src/cli/',
+  WEB: 'ui/src/',
+  APPS: 'apps/',
+};
+
+let panZoomInstance = null;
+let zoomEnabled = true;
+
+mermaid.initialize({
+  startOnLoad: false,
+  suppressErrorRendering: true,
+  securityLevel: 'loose',
+  theme: 'base',
+  htmlLabels: true,
+  flowchart: {
+    curve: 'linear',
+    nodeSpacing: 50,
+    rankSpacing: 50,
+    padding: 15,
+  },
+  themeVariables: {
+    background: '#1f2631',
+    primaryColor: '#2c3544',
+    primaryBorderColor: '#6dd4e9',
+    primaryTextColor: '#e8edf5',
+    lineColor: '#ffd486',
+    secondaryColor: '#26303f',
+    tertiaryColor: '#323d4d',
+  },
+  themeCSS: `
+    /* Gateway Control Plane - blue */
+    [id*="GW"] > rect { fill: #172032 !important; stroke: #2563eb !important; }
+    [id*="GW"] > .label text { fill: #93c5fd !important; }
+
+    /* Agent Runtime - orange */
+    [id*="AR"] > rect { fill: #271a0e !important; stroke: #f97316 !important; }
+    [id*="AR"] > .label text { fill: #fdba74 !important; }
+
+    /* Tool Layer - purple */
+    [id*="TP"] > rect { fill: #1e1033 !important; stroke: #8b5cf6 !important; }
+    [id*="TP"] > .label text { fill: #c4b5fd !important; }
+
+    /* Channel Adapters - pink/magenta */
+    [id*="CHL_IN"] > rect, [id*="CHL_OUT"] > rect { fill: #2a1024 !important; stroke: #ec4899 !important; }
+    [id*="CHL_IN"] > .label text, [id*="CHL_OUT"] > .label text { fill: #f9a8d4 !important; }
+
+    /* Device Nodes - green */
+    [id*="NODE"] > rect { fill: #0f2318 !important; stroke: #16a34a !important; }
+    [id*="NODE"] > .label text { fill: #86efac !important; }
+
+    /* Local Storage - gray */
+    [id*="ST"] > rect { fill: #1a1d23 !important; stroke: #6b7280 !important; }
+    [id*="ST"] > .label text { fill: #d1d5db !important; }
+
+    /* Main platform box */
+    [id*="OP"] > rect { fill: #141824 !important; stroke: #3b4656 !important; }
+
+    /* Hover on clickable nodes */
+    .node { cursor: pointer; transition: filter 0.15s; }
+    .node:hover { filter: brightness(1.25); }
+  `,
+});
+
+async function renderDiagram() {
+  const target = document.getElementById('mermaid-target');
+  const loading = document.getElementById('loading');
+
+  try {
+    const renderId = 'openclaw-' + Math.random().toString(36).slice(2);
+    const { svg, bindFunctions } = await mermaid.render(renderId, CHART, target);
+    target.innerHTML = svg;
+    loading.style.display = 'none';
+
+    // Bind click handlers
+    if (bindFunctions) bindFunctions(target);
+
+    // Setup svg-pan-zoom
+    const svgEl = target.querySelector('svg');
+    if (svgEl) {
+      svgEl.style.maxWidth = 'none';
+      svgEl.style.width = '100%';
+      svgEl.style.height = '100%';
+
+      panZoomInstance = svgPanZoom(svgEl, {
+        zoomEnabled: true,
+        controlIconsEnabled: false,
+        fit: true,
+        center: true,
+        minZoom: 0.1,
+        maxZoom: 10,
+        zoomScaleSensitivity: 0.3,
+        dblClickZoomEnabled: true,
+        mouseWheelZoomEnabled: true,
+        preventMouseEventsDefault: true,
+        contain: false,
+      });
+
+      // Tooltip on hover
+      setupTooltips(svgEl);
+    }
+  } catch (err) {
+    console.error('Render failed:', err);
+    loading.innerHTML = '<span style="color:#ef4444">Render failed: ' + err.message + '</span>';
+  }
+}
+
+function setupTooltips(svgEl) {
+  const tooltip = document.getElementById('node-tooltip');
+  const nodes = svgEl.querySelectorAll('.node');
+
+  nodes.forEach(node => {
+    const nodeId = node.id?.replace(/^flowchart-/, '').replace(/-\d+$/, '');
+    const path = NODE_PATHS[nodeId];
+    if (!path) return;
+
+    node.addEventListener('mouseenter', e => {
+      tooltip.textContent = path;
+      tooltip.style.display = 'block';
+    });
+    node.addEventListener('mousemove', e => {
+      tooltip.style.left = (e.clientX + 12) + 'px';
+      tooltip.style.top = (e.clientY - 30) + 'px';
+    });
+    node.addEventListener('mouseleave', () => {
+      tooltip.style.display = 'none';
+    });
+  });
+}
+
+function handleFit() {
+  if (panZoomInstance) {
+    panZoomInstance.fit();
+    panZoomInstance.center();
+  }
+}
+function handleZoomIn() { if (panZoomInstance) panZoomInstance.zoomIn(); }
+function handleZoomOut() { if (panZoomInstance) panZoomInstance.zoomOut(); }
+
+function toggleZoom() {
+  zoomEnabled = !zoomEnabled;
+  const btn = document.getElementById('zoom-toggle');
+  if (panZoomInstance) {
+    if (zoomEnabled) {
+      panZoomInstance.enableZoom();
+      panZoomInstance.enablePan();
+      btn.textContent = '🔒 Pan/Zoom';
+      btn.classList.add('active');
+    } else {
+      panZoomInstance.disableZoom();
+      panZoomInstance.disablePan();
+      btn.textContent = '🔓 Pan/Zoom';
+      btn.classList.remove('active');
+    }
+  }
+}
+
+// Handle resize
+window.addEventListener('resize', () => {
+  if (panZoomInstance) {
+    panZoomInstance.resize();
+    panZoomInstance.fit();
+    panZoomInstance.center();
+  }
+});
+
+renderDiagram();
+</script>
+</body>
+</html>
